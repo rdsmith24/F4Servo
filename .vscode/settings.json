@@ -1,0 +1,5 @@
+{
+    "cortex-debug.gdbPath": "/opt/homebrew/bin/arm-none-eabi-gdb",
+    "cortex-debug.openocdPath": "/usr/local/bin/openocd",
+    "makefile.configureOnOpen": true
+}
