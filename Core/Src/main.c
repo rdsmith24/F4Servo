@@ -113,13 +113,30 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-    uint8_t  buf[64];
-    uint32_t n = uart_rx(buf, sizeof(buf));
-    if (n > 0u) {
-      uint8_t angle = parse_angle_cmd(buf, n);
-      servo_set_angle(angle);
-      ht16k33_display_angle(angle);
-      uart_printf("Angle: %u deg\r\n", (unsigned)angle);
+    static uint8_t  line[32];
+    static uint32_t line_len = 0u;
+    uint8_t ch;
+
+    while (uart_rx(&ch, 1u) == 1u) {
+      if (ch == '\r' || ch == '\n') {
+        uart_tx((const uint8_t *)"\r\n", 2u);
+        if (line_len > 0u) {
+          uint8_t angle = parse_angle_cmd(line, line_len);
+          servo_set_angle(angle);
+          ht16k33_display_angle(angle);
+          uart_printf("Angle: %u deg\r\n", (unsigned)angle);
+          line_len = 0u;
+        }
+      } else if (ch == '\b' || ch == 127u) {
+        /* Backspace — erase last character if any */
+        if (line_len > 0u) {
+          line_len--;
+          uart_tx((const uint8_t *)"\b \b", 3u);
+        }
+      } else if (line_len < sizeof(line) - 1u) {
+        line[line_len++] = ch;
+        uart_tx(&ch, 1u);  /* echo character back */
+      }
     }
   }
   /* USER CODE END 3 */
