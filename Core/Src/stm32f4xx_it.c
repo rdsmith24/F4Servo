@@ -1,263 +1,117 @@
-/* USER CODE BEGIN Header */
-/**
-  ******************************************************************************
-  * @file    stm32f4xx_it.c
-  * @brief   Interrupt Service Routines.
-  ******************************************************************************
-  * @attention
-  *
-  * Copyright (c) 2026 STMicroelectronics.
-  * All rights reserved.
-  *
-  * This software is licensed under terms that can be found in the LICENSE file
-  * in the root directory of this software component.
-  * If no LICENSE file comes with this software, it is provided AS-IS.
-  *
-  ******************************************************************************
-  */
-/* USER CODE END Header */
+/*
+ * stm32f4xx_it.c — Interrupt Service Routines
+ *
+ * Contains all ISR bodies for this project.  The three UART/DMA handlers
+ * delegate immediately to the uart_driver so all ring-buffer bookkeeping
+ * lives in one place.  All three share NVIC preemption priority 5 so none
+ * can preempt the others — this protects the shared rx_dma_last_pos index.
+ *
+ * ISR ownership summary:
+ *   DMA1_Stream5  — USART2 RX (circular DMA), calls uart_dma_rx_isr()
+ *   DMA1_Stream6  — USART2 TX (normal DMA),   calls uart_dma_tx_isr()
+ *   USART2        — IDLE line detection,       calls uart_idle_isr()
+ *   TIM1_UP       — HAL 1 ms timebase tick,   calls HAL_TIM_IRQHandler()
+ */
 
-/* Includes ------------------------------------------------------------------*/
 #include "main.h"
 #include "stm32f4xx_it.h"
-/* Private includes ----------------------------------------------------------*/
-/* USER CODE BEGIN Includes */
 #include "uart_driver.h"
-/* USER CODE END Includes */
 
-/* Private typedef -----------------------------------------------------------*/
-/* USER CODE BEGIN TD */
-
-/* USER CODE END TD */
-
-/* Private define ------------------------------------------------------------*/
-/* USER CODE BEGIN PD */
-
-/* USER CODE END PD */
-
-/* Private macro -------------------------------------------------------------*/
-/* USER CODE BEGIN PM */
-
-/* USER CODE END PM */
-
-/* Private variables ---------------------------------------------------------*/
-/* USER CODE BEGIN PV */
-
-/* USER CODE END PV */
-
-/* Private function prototypes -----------------------------------------------*/
-/* USER CODE BEGIN PFP */
-
-/* USER CODE END PFP */
-
-/* Private user code ---------------------------------------------------------*/
-/* USER CODE BEGIN 0 */
-
-/* USER CODE END 0 */
-
-/* External variables --------------------------------------------------------*/
+/* TIM1 handle declared in stm32f4xx_hal_timebase_tim.c */
 extern TIM_HandleTypeDef htim1;
 
-/* USER CODE BEGIN EV */
+/* --------------------------------------------------------------------------
+ * Cortex-M4 core fault handlers
+ * These spin forever so a debugger can inspect the call stack and fault
+ * status registers (SCB->CFSR, SCB->HFSR) to diagnose the cause.
+ * -------------------------------------------------------------------------- */
 
-/* USER CODE END EV */
-
-/******************************************************************************/
-/*           Cortex-M4 Processor Interruption and Exception Handlers          */
-/******************************************************************************/
-/**
-  * @brief This function handles Non maskable interrupt.
-  */
 void NMI_Handler(void)
 {
-  /* USER CODE BEGIN NonMaskableInt_IRQn 0 */
-
-  /* USER CODE END NonMaskableInt_IRQn 0 */
-  /* USER CODE BEGIN NonMaskableInt_IRQn 1 */
-   while (1)
-  {
-  }
-  /* USER CODE END NonMaskableInt_IRQn 1 */
+    while (1) {}
 }
 
-/**
-  * @brief This function handles Hard fault interrupt.
-  */
 void HardFault_Handler(void)
 {
-  /* USER CODE BEGIN HardFault_IRQn 0 */
-
-  /* USER CODE END HardFault_IRQn 0 */
-  while (1)
-  {
-    /* USER CODE BEGIN W1_HardFault_IRQn 0 */
-    /* USER CODE END W1_HardFault_IRQn 0 */
-  }
+    /* In the debugger: inspect LR for EXC_RETURN, then unwind the stack. */
+    while (1) {}
 }
 
-/**
-  * @brief This function handles Memory management fault.
-  */
 void MemManage_Handler(void)
 {
-  /* USER CODE BEGIN MemoryManagement_IRQn 0 */
-
-  /* USER CODE END MemoryManagement_IRQn 0 */
-  while (1)
-  {
-    /* USER CODE BEGIN W1_MemoryManagement_IRQn 0 */
-    /* USER CODE END W1_MemoryManagement_IRQn 0 */
-  }
+    while (1) {}
 }
 
-/**
-  * @brief This function handles Pre-fetch fault, memory access fault.
-  */
 void BusFault_Handler(void)
 {
-  /* USER CODE BEGIN BusFault_IRQn 0 */
-
-  /* USER CODE END BusFault_IRQn 0 */
-  while (1)
-  {
-    /* USER CODE BEGIN W1_BusFault_IRQn 0 */
-    /* USER CODE END W1_BusFault_IRQn 0 */
-  }
+    while (1) {}
 }
 
-/**
-  * @brief This function handles Undefined instruction or illegal state.
-  */
 void UsageFault_Handler(void)
 {
-  /* USER CODE BEGIN UsageFault_IRQn 0 */
-
-  /* USER CODE END UsageFault_IRQn 0 */
-  while (1)
-  {
-    /* USER CODE BEGIN W1_UsageFault_IRQn 0 */
-    /* USER CODE END W1_UsageFault_IRQn 0 */
-  }
+    while (1) {}
 }
 
-/**
-  * @brief This function handles System service call via SWI instruction.
-  */
 void SVC_Handler(void)
 {
-  /* USER CODE BEGIN SVCall_IRQn 0 */
-
-  /* USER CODE END SVCall_IRQn 0 */
-  /* USER CODE BEGIN SVCall_IRQn 1 */
-
-  /* USER CODE END SVCall_IRQn 1 */
 }
 
-/**
-  * @brief This function handles Debug monitor.
-  */
 void DebugMon_Handler(void)
 {
-  /* USER CODE BEGIN DebugMonitor_IRQn 0 */
-
-  /* USER CODE END DebugMonitor_IRQn 0 */
-  /* USER CODE BEGIN DebugMonitor_IRQn 1 */
-
-  /* USER CODE END DebugMonitor_IRQn 1 */
 }
 
-/**
-  * @brief This function handles Pendable request for system service.
-  */
 void PendSV_Handler(void)
 {
-  /* USER CODE BEGIN PendSV_IRQn 0 */
-
-  /* USER CODE END PendSV_IRQn 0 */
-  /* USER CODE BEGIN PendSV_IRQn 1 */
-
-  /* USER CODE END PendSV_IRQn 1 */
 }
 
-/**
-  * @brief This function handles System tick timer.
-  */
+/* SysTick is not used as the HAL timebase (TIM1 is used instead), but the
+ * handler must exist to satisfy the vector table. */
 void SysTick_Handler(void)
 {
-  /* USER CODE BEGIN SysTick_IRQn 0 */
-
-  /* USER CODE END SysTick_IRQn 0 */
-
-  /* USER CODE BEGIN SysTick_IRQn 1 */
-
-  /* USER CODE END SysTick_IRQn 1 */
 }
 
-/******************************************************************************/
-/* STM32F4xx Peripheral Interrupt Handlers                                    */
-/* Add here the Interrupt Handlers for the used peripherals.                  */
-/* For the available peripheral interrupt handler names,                      */
-/* please refer to the startup file (startup_stm32f4xx.s).                    */
-/******************************************************************************/
+/* --------------------------------------------------------------------------
+ * Peripheral ISRs
+ * -------------------------------------------------------------------------- */
 
-/**
-  * @brief This function handles DMA1 stream5 global interrupt.
-  */
+/* DMA1 Stream5 — USART2 RX (circular, peripheral→memory).
+ * Fires on half-transfer (HT) and transfer-complete (TC).  Both events
+ * cause uart_dma_rx_isr() to drain new bytes from the DMA buffer into the
+ * RX ring buffer so the main loop can read them at its own pace. */
 void DMA1_Stream5_IRQHandler(void)
 {
-  /* USER CODE BEGIN DMA1_Stream5_IRQn 0 */
-  uart_dma_rx_isr();
-  /* USER CODE END DMA1_Stream5_IRQn 0 */
-  /* USER CODE BEGIN DMA1_Stream5_IRQn 1 */
-
-  /* USER CODE END DMA1_Stream5_IRQn 1 */
+    uart_dma_rx_isr();
 }
 
-/**
-  * @brief This function handles DMA1 stream6 global interrupt.
-  */
+/* DMA1 Stream6 — USART2 TX (normal mode, memory→peripheral).
+ * Fires on transfer-complete.  uart_dma_tx_isr() advances the TX ring-
+ * buffer tail and immediately starts the next DMA segment if more data
+ * is waiting, otherwise marks the TX path idle. */
 void DMA1_Stream6_IRQHandler(void)
 {
-  /* USER CODE BEGIN DMA1_Stream6_IRQn 0 */
-  uart_dma_tx_isr();
-  /* USER CODE END DMA1_Stream6_IRQn 0 */
-  /* USER CODE BEGIN DMA1_Stream6_IRQn 1 */
-
-  /* USER CODE END DMA1_Stream6_IRQn 1 */
+    uart_dma_tx_isr();
 }
 
-/**
-  * @brief This function handles TIM1 update interrupt and TIM10 global interrupt.
-  */
+/* TIM1 update — HAL 1 ms timebase.
+ * TIM1 is used instead of SysTick so SysTick stays free for an RTOS.
+ * HAL_TIM_IRQHandler clears the update flag and calls
+ * HAL_TIM_PeriodElapsedCallback, which in turn calls HAL_IncTick(). */
 void TIM1_UP_TIM10_IRQHandler(void)
 {
-  /* USER CODE BEGIN TIM1_UP_TIM10_IRQn 0 */
-
-  /* USER CODE END TIM1_UP_TIM10_IRQn 0 */
-  HAL_TIM_IRQHandler(&htim1);
-  /* USER CODE BEGIN TIM1_UP_TIM10_IRQn 1 */
-
-  /* USER CODE END TIM1_UP_TIM10_IRQn 1 */
+    HAL_TIM_IRQHandler(&htim1);
 }
 
-/**
-  * @brief This function handles USART2 global interrupt.
-  */
+/* USART2 global interrupt — IDLE line detection only.
+ * The IDLE flag is set when the RX line goes quiet after a burst of bytes.
+ * We clear the flag (F4 requires SR read + DR read — LL handles this) then
+ * call uart_idle_isr() to drain any bytes the DMA HT/TC may have missed.
+ * HAL_UART_IRQHandler must NOT be called here — HAL does not own USART2. */
 void USART2_IRQHandler(void)
 {
-  /* USER CODE BEGIN USART2_IRQn 0 */
-  if (LL_USART_IsActiveFlag_IDLE(USART2) &&
-      LL_USART_IsEnabledIT_IDLE(USART2)) {
-    LL_USART_ClearFlag_IDLE(USART2);  /* F4: SR read + DR read — LL handles it */
-    uart_idle_isr();
-  }
-  /* Do NOT call HAL_UART_IRQHandler — HAL does not manage USART2 */
-  /* USER CODE END USART2_IRQn 0 */
-  /* USER CODE BEGIN USART2_IRQn 1 */
-
-  /* USER CODE END USART2_IRQn 1 */
+    if (LL_USART_IsActiveFlag_IDLE(USART2) &&
+        LL_USART_IsEnabledIT_IDLE(USART2))
+    {
+        LL_USART_ClearFlag_IDLE(USART2);
+        uart_idle_isr();
+    }
 }
-
-/* USER CODE BEGIN 1 */
-
-/* USER CODE END 1 */
