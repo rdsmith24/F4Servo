@@ -37,10 +37,10 @@ static uint8_t current_angle = 90u;
  * settings to make servo.c self-contained, then enables the channel output
  * and starts the counter.
  *
- * LL_TIM_GenerateEvent_UPDATE forces the hardware to copy the PSC and ARR
- * shadow registers into the active registers immediately rather than waiting
- * for the first counter overflow — otherwise the very first PWM period could
- * use reset values. */
+ * LL_TIM_GenerateEvent_UPDATE forces the hardware to copy the PSC, ARR, and
+ * CCR1 shadow registers into the active registers before the counter starts.
+ * It must be called before LL_TIM_EnableCounter — otherwise the counter would
+ * briefly run with undefined active-register values and emit a glitch pulse. */
 void servo_init(void)
 {
     LL_TIM_SetPrescaler(TIM3, 99u);
@@ -50,8 +50,8 @@ void servo_init(void)
     LL_TIM_OC_EnablePreload(TIM3, LL_TIM_CHANNEL_CH1);
     LL_TIM_EnableARRPreload(TIM3);
     LL_TIM_CC_EnableChannel(TIM3, LL_TIM_CHANNEL_CH1);
+    LL_TIM_GenerateEvent_UPDATE(TIM3);  // load PSC/ARR/CCR1 shadows before counter starts
     LL_TIM_EnableCounter(TIM3);
-    LL_TIM_GenerateEvent_UPDATE(TIM3);
 }
 
 /* Convert an angle in degrees (0–180) to a CCR1 timer value in microseconds.
